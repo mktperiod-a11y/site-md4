@@ -225,7 +225,7 @@ test('문장 줄바꿈과 조사', () => {
   assert.ok(lines.length > 1);
   assert.ok(lines.every((l) => displayWidth(l) <= 14));
   assert.equal(ro('파일썬'), '파일썬으로');
-  assert.equal(ro('꿀파일'), '꿀파일로');
+  assert.equal(ro('파일스타'), '파일스타로');
   assert.equal(ro('온디스크'), '온디스크로');
   assert.equal(ro('ABC'), 'ABC(으)로');
 });
