@@ -870,6 +870,10 @@ height='4' rx='1'/%3E%3Cpath d='M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-
     scale: 0.6;
   }
 
+  .banner p {
+    max-width: 55%;
+  }
+
   .rating {
     display: none;
   }
@@ -898,6 +902,18 @@ height='4' rx='1'/%3E%3Cpath d='M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-
 }
 
 @media (max-width: 768px) {
+  .banner p {
+    max-width: none;
+  }
+
+  .art-stage {
+    top: 6px;
+    right: 12px;
+    height: 330px;
+    scale: 0.36;
+    transform-origin: top right;
+  }
+
   .site-nav {
     display: none;
   }
