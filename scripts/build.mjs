@@ -197,7 +197,7 @@ export function rankRow(it, i, logo) {
                 </div>
                 <div class="meta">
                   <span class="score" aria-label="별점 ${escape(it.score)}">${escape(it.score)}</span>
-                  <p class="benefit">${escape(it.benefit)}</p>
+                  <p class="benefit">${escape(it.benefit).replace(/(\d) (?=[A-Za-z])/g, '$1&nbsp;')}</p>
                 </div>
               </div>
               <div class="act">
