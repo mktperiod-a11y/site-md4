@@ -16,6 +16,7 @@ import {
   rankRow,
   ro,
   wrap,
+  analyticsTag,
 } from '../scripts/build.mjs';
 
 const SITE = 'https://example.test/sub';
@@ -292,4 +293,30 @@ test('maxRank가 겹쳐서 지킬 수 없으면 바로 멈춘다', () => {
   const data = loadData();
   const items = data.items.map((it) => (it.slug === 'kdisk' ? { ...it, maxRank: 1 } : it));
   assert.throws(() => buildTo(SITE, { ...data, items }), /maxRank 겹침/);
+});
+
+test('GA 측정 ID가 있으면 본문 페이지에만 gtag와 go_service 클릭 이벤트를 넣는다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-'));
+  build(dir, SITE, loadData(), loadFaq(), 'G-TEST1234');
+  const index = read(dir, 'index.html');
+  assert.equal(index.match(/gtag\('config', 'G-TEST1234'\)/g).length, 1);
+  assert.match(read(dir, '404.html'), /gtag\/js\?id=G-TEST1234/);
+  assert.match(index, /Google 애널리틱스 쿠키/);
+  const items = pick(loadData());
+  items.forEach((it, i) => {
+    const attrs = `data-ga-event="go_service"\\s+data-ga-service="${it.slug}"\\s+`
+      + `data-ga-placement="ranking_list"\\s+data-ga-rank="${i + 1}"`;
+    assert.match(index, new RegExp(attrs));
+    assert.ok(!read(dir, `go/${it.slug}/index.html`).includes('googletagmanager'), `${it.slug} 이동 페이지에 GA가 있음`);
+  });
+});
+
+test('GA 측정 ID가 없거나 기본 Pages 주소면 측정 코드를 넣지 않는다', () => {
+  for (const [site, id] of [[SITE, ''], [`https://${['user-name', 'github', 'io'].join('.')}/repo-name`, 'G-TEST1234']]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-'));
+    build(dir, site, loadData(), loadFaq(), id);
+    for (const file of ['index.html', '404.html']) assert.ok(!read(dir, file).includes('gtag'), `${file}에 GA가 있음`);
+    assert.match(read(dir, 'index.html'), /개인정보를 수집하지 않아요/);
+  }
+  assert.throws(() => analyticsTag('UA-123'), /GA 측정 ID 형식 오류/);
 });

@@ -9,6 +9,7 @@ const SLUG = /^[a-z0-9-]+$/;
 const PARTIALS = '_partials';
 const LOGOS = 'logos';
 const LOGO_TYPES = ['webp', 'png', 'svg'];
+const GA_ID = /^G-[A-Z0-9]{4,20}$/;
 const normalize = (name) => name.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 
 export function loadData(file = 'data/services.json') {
@@ -205,6 +206,10 @@ export function rankRow(it, i, logo) {
                 <a
                   class="go"
                   href="go/${it.slug}/"
+                  data-ga-event="go_service"
+                  data-ga-service="${it.slug}"
+                  data-ga-placement="ranking_list"
+                  data-ga-rank="${i + 1}"
                   target="_blank"
                   rel="noopener noreferrer ${it.link ? 'sponsored ' : ''}nofollow"
                   aria-label="${name} 바로가기 (새 창)"
@@ -315,6 +320,32 @@ function goPage(it) {
 `;
 }
 
+export function analyticsTag(id) {
+  if (!GA_ID.test(id)) throw new Error(`GA 측정 ID 형식 오류: ${id}`);
+  return `    <script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      gtag('config', '${id}');
+      const send = (e) => {
+        const el = e.target.closest && e.target.closest('[data-ga-event]');
+        if (!el || (e.type === 'auxclick' && e.button !== 1)) return;
+        const params = {};
+        for (const { name, value } of el.attributes) {
+          if (name.startsWith('data-ga-') && name !== 'data-ga-event') {
+            params[name.slice(8).replaceAll('-', '_')] = value;
+          }
+        }
+        gtag('event', el.dataset.gaEvent, params);
+      };
+      document.addEventListener('click', send);
+      document.addEventListener('auxclick', send);
+    </script>`;
+}
+
 function llms({ updatedAt, items }, faq) {
   const ranking = items.map((it, i) => `${i + 1}. ${it.name}: ${it.desc} (${it.benefit})`).join('\n');
   const qa = faq.map((f) => `### ${f.q}\n\n${f.a}`).join('\n\n');
@@ -371,13 +402,14 @@ function hideAddress(outDir) {
   }
 }
 
-export function build(outDir, site = '', data = loadData(), faq = loadFaq()) {
+export function build(outDir, site = '', data = loadData(), faq = loadFaq(), gaId = '') {
   site = site.replace(/\/+$/, '').replace(/^http:\/\//, 'https://');
   if (site && !/^https?:\/\/[^/\s]+(\/[\w.-]+)*$/.test(site)) throw new Error(`사이트 주소 형식 오류: ${site}`);
   const basePath = site ? new URL(site).pathname.replace(/\/+$/, '') : '';
   const hidden = Boolean(site) && /\.github\.io$/i.test(new URL(site).hostname);
   const { updatedAt } = validate(data);
   const items = pick(data);
+  const analytics = gaId && !hidden ? analyticsTag(gaId) : '';
 
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.cpSync('src', outDir, { recursive: true, filter: (src) => path.basename(src) !== PARTIALS });
@@ -402,6 +434,10 @@ export function build(outDir, site = '', data = loadData(), faq = loadFaq()) {
       .join('\n'),
     FAQ: faq.map(faqItem).join('\n'),
     CHANGES: changeSummary(items),
+    PRIVACY: analytics
+      ? '회원 가입이 없고, 방문 통계를 위해 Google 애널리틱스 쿠키를 써요.'
+      : '회원 가입이 없고 개인정보를 수집하지 않아요.',
+    ANALYTICS: analytics,
     LINK_NOTICE: items.some((it) => it.link) ? '일부 바로가기는 제휴 링크예요. ' : '',
     JSONLD: jsonLd({ updatedAt, items }, faq),
   };
@@ -412,7 +448,8 @@ export function build(outDir, site = '', data = loadData(), faq = loadFaq()) {
     const values = { ...pageValues, ROOT: depth ? '../'.repeat(depth) : './' };
     values.HEADER = fill(partial('header'), values);
     values.FOOTER = fill(partial('footer'), values);
-    fs.writeFileSync(full, fill(fs.readFileSync(full, 'utf8'), values));
+    const template = fs.readFileSync(full, 'utf8');
+    fs.writeFileSync(full, fill(analytics ? template : template.replace('{{ANALYTICS}}\n', ''), values));
   }
 
   for (const it of items) {
@@ -456,7 +493,9 @@ ${pages.map((p) => `  <url>\n    <loc>${PLACEHOLDER}${p}</loc>\n    <lastmod>${u
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const outDir = path.resolve(process.argv[2] ?? '_site');
   const site = process.env.SITE_URL ?? '';
-  const count = build(outDir, site);
+  const gaId = process.env.GA_ID ?? '';
+  const count = build(outDir, site, loadData(), loadFaq(), gaId);
+  if (!gaId) console.log('GA_ID가 없어 측정 코드를 넣지 않습니다');
   if (!site) console.log(`SITE_URL이 없어 사이트 주소를 ${PLACEHOLDER}로 둡니다`);
   console.log(`빌드 완료: ${path.relative(process.cwd(), outDir)}/ (순위 ${count}개, 이동 페이지 ${count}개)`);
 }

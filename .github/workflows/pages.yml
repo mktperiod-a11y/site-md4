@@ -29,6 +29,7 @@ jobs:
       - run: node scripts/build.mjs _site
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
+          GA_ID: ${{ vars.GA_ID }}
       - name: 사이트 주소 반영 확인
         run: "! grep -rlq site-url.invalid _site"
       - uses: actions/upload-pages-artifact@v3
