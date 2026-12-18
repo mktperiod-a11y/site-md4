@@ -61,7 +61,7 @@ test('순위 목록과 이동 페이지가 데이터와 맞는다', () => {
   );
   assert.equal((html.match(/<li class="row top"/g) ?? []).length, Math.min(3, items.length));
   assert.deepEqual(
-    [...html.matchAll(/<a href="#rank-(\d+)"><b>\d+<\/b>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]),
+    [...html.matchAll(/<a\s+href="#rank-(\d+)"[^>]*><b>\d+<\/b>([^<]+)<\/a/g)].map((m) => [m[1], m[2]]),
     items.slice(0, 3).map((it, i) => [String(i + 1), escape(it.name)]),
   );
   for (let i = 1; i <= items.length; i++) assert.match(html, new RegExp(`<li class="row[^"]*" id="rank-${i}">`));
@@ -81,7 +81,7 @@ test('자주 묻는 질문이 화면과 구조화 데이터에 함께 들어간�
   const faq = loadFaq();
   const dir = buildTo();
   const html = read(dir, 'index.html');
-  const shown = [...html.matchAll(/<summary>([^<]+)<\/summary>/g)].map((m) => m[1]);
+  const shown = [...html.matchAll(/<summary[^>]*>([^<]+)<\/summary>/g)].map((m) => m[1]);
   assert.deepEqual(shown, faq.map((f) => escape(f.q)));
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   const faqPage = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
@@ -305,10 +305,14 @@ test('GA 측정 ID가 있으면 본문 페이지에만 gtag와 go_service 클릭
   const items = pick(loadData());
   items.forEach((it, i) => {
     const attrs = `data-ga-event="go_service"\\s+data-ga-service="${it.slug}"\\s+`
-      + `data-ga-placement="ranking_list"\\s+data-ga-rank="${i + 1}"`;
+      + `data-ga-placement="ranking_list"\\s+data-ga-rank="${i + 1}"\\s+`
+      + `data-ga-link-type="${it.link ? 'affiliate' : 'official'}"\\s+data-ga-ranking-date="${loadData().updatedAt}"`;
     assert.match(index, new RegExp(attrs));
     assert.ok(!read(dir, `go/${it.slug}/index.html`).includes('googletagmanager'), `${it.slug} 이동 페이지에 GA가 있음`);
+    if (i < 3) assert.match(index, new RegExp(`data-ga-event="jump_rank"\\s+data-ga-service="${it.slug}"`));
   });
+  assert.match(index, /<summary data-ga-event="open_faq" data-ga-faq-no="1">/);
+  assert.match(index, new RegExp(`<ol class="rank" id="ranking" data-ranking-date="${loadData().updatedAt}">`));
 });
 
 test('GA 측정 ID가 없거나 기본 Pages 주소면 측정 코드를 넣지 않는다', () => {
