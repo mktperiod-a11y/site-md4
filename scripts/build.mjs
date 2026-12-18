@@ -183,7 +183,7 @@ function markHtml(it, { wide, app } = {}) {
   ].join(pad);
 }
 
-export function rankRow(it, i, logo) {
+export function rankRow(it, i, logo, date = '') {
   const name = escape(it.name);
   const tags = it.tags.map((t) => `<span>#${escape(t)}</span>`).join(' ');
   const mark = markHtml(it, logo);
@@ -210,6 +210,8 @@ export function rankRow(it, i, logo) {
                   data-ga-service="${it.slug}"
                   data-ga-placement="ranking_list"
                   data-ga-rank="${i + 1}"
+                  data-ga-link-type="${it.link ? 'affiliate' : 'official'}"
+                  data-ga-ranking-date="${escape(date)}"
                   target="_blank"
                   rel="noopener noreferrer ${it.link ? 'sponsored ' : ''}nofollow"
                   aria-label="${name} 바로가기 (새 창)"
@@ -221,7 +223,7 @@ export function rankRow(it, i, logo) {
 
 function faqItem(f, i) {
   return `            <details${i === 0 ? ' open' : ''}>
-              <summary>${escape(f.q)}</summary>
+              <summary data-ga-event="open_faq" data-ga-faq-no="${i + 1}">${escape(f.q)}</summary>
               <p>
 ${wrap(escape(f.a), '                ')}
               </p>
@@ -333,6 +335,7 @@ export function analyticsTag(id) {
       const send = (e) => {
         const el = e.target.closest && e.target.closest('[data-ga-event]');
         if (!el || (e.type === 'auxclick' && e.button !== 1)) return;
+        if (el.tagName === 'SUMMARY' && el.parentElement.open) return;
         const params = {};
         for (const { name, value } of el.attributes) {
           if (name.startsWith('data-ga-') && name !== 'data-ga-event') {
@@ -343,6 +346,34 @@ export function analyticsTag(id) {
       };
       document.addEventListener('click', send);
       document.addEventListener('auxclick', send);
+      const watchRanking = () => {
+        const list = document.getElementById('ranking');
+        if (list && 'IntersectionObserver' in window) {
+          const rows = [...list.children];
+          let seen = 0;
+          let sent = 0;
+          const watch = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const rank = rows.indexOf(entry.target) + 1;
+              if (!seen) gtag('event', 'view_ranking', { ranking_date: list.dataset.rankingDate });
+              seen = Math.max(seen, rank);
+              watch.unobserve(entry.target);
+            }
+          }, { threshold: 0.5 });
+          rows.forEach((row) => watch.observe(row));
+          const depth = () => {
+            if (seen <= sent) return;
+            sent = seen;
+            gtag('event', 'ranking_depth', { max_rank: seen, ranking_date: list.dataset.rankingDate });
+          };
+          const hide = () => document.visibilityState === 'hidden' && depth();
+          document.addEventListener('visibilitychange', hide);
+          addEventListener('pagehide', depth);
+        }
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchRanking);
+      else watchRanking();
     </script>`;
 }
 
@@ -427,10 +458,19 @@ export function build(outDir, site = '', data = loadData(), faq = loadFaq(), gaI
     DESCRIPTION: escape(
       `웹하드·p2p사이트 순위 2026 TOP ${items.length}. ${top3.join(', ')} 등 검색 관심도와 혜택을 한눈에 비교해요.`,
     ),
-    RANKING: items.map((it, i) => rankRow(it, i, findLogo(it.slug))).join('\n'),
+    RANKING: items.map((it, i) => rankRow(it, i, findLogo(it.slug), updatedAt)).join('\n'),
     TOP3: items
       .slice(0, 3)
-      .map((it, i) => `            <li>\n              <a href="#rank-${i + 1}"><b>${i + 1}</b>${escape(it.name)}</a>\n            </li>`)
+      .map((it, i) => `            <li>
+              <a
+                href="#rank-${i + 1}"
+                data-ga-event="jump_rank"
+                data-ga-service="${it.slug}"
+                data-ga-placement="hero_top3"
+                data-ga-rank="${i + 1}"
+                ><b>${i + 1}</b>${escape(it.name)}</a
+              >
+            </li>`)
       .join('\n'),
     FAQ: faq.map(faqItem).join('\n'),
     CHANGES: changeSummary(items),
